@@ -1,0 +1,33 @@
+# Build outputs
+/decert-doh
+/decert-doh.exe
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+/diagnostics
+
+# Local config with real secrets — keep config.example.yaml instead
+/config.yaml
+/config.*.yaml
+!config.example.yaml
+
+# Editor / IDE cruft
+.vscode/
+.idea/
+.claude/
+diagnostics/
+*.swp
+*.swo
+*~
+
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Go workspace cruft (vendor is not used here)
+/vendor/

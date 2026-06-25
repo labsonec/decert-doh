@@ -1,0 +1,88 @@
+# decert-doh example configuration.
+# Copy to config.yaml and edit for your environment. See README.md for the
+# full schema and the exact contract of each tls.decrypt method.
+
+# debug: false          # per-request debug log to stderr (src/dst IP, domain, record type)
+
+listen:
+  address: "0.0.0.0"   # bind address (default "0.0.0.0")
+  port: 5353           # bind port (default 5353)
+
+tls:
+  # --- Certificate source: choose exactly ONE option. ---
+
+  # Option A: separate PEM certificate and key files (both required together).
+  certFile: "./certs/fullchain.pem"
+  keyFile:  "./certs/privkey.pem"
+
+  # Option B: a single PKCS#12 bundle (mutually exclusive with Option A).
+  # pfxFile: "./certs/server.pfx"
+
+  # How the key material is prepared at startup.
+  #   auto        -> detect by extension: .pfx/.p12 => pfx-prompt, else none (default)
+  #   none        -> PEM files on disk are already plaintext
+  #   pfx-prompt  -> read a PFX passphrase from the terminal at startup (needs a TTY)
+  #   external    -> invoke decrypt.external.command to decrypt (see below)
+  decrypt: auto
+
+decrypt:
+  external:
+    # Argv of the external decryptor. Invoked as: command <filepath>
+    # Only the file PATH is passed on argv — never a passphrase or secret.
+    # stdout is read via an anonymous in-memory pipe. Non-zero exit / timeout
+    # => the server refuses to start (fail-closed).
+    # Required when tls.decrypt is "external"; ignored otherwise.
+    command: ["/opt/secrets/decryptor"]
+    timeout: 10s          # per-invocation timeout (default 10s)
+
+static:                   # map: hostname -> list of IP string literals
+  # Exact and wildcard ("*.suffix.") names are matched case-insensitively.
+  # Exact matches take precedence over wildcards. A name present in this map
+  # is answered locally and NEVER proxied upstream.
+  "gw.local.":
+    - 10.0.0.1
+  "*.svc.cluster.local.":
+    - 10.0.0.10
+
+upstream:                 # ordered list of upstream resolvers
+  # Used as a fallback for any query not answered from `static`. On transport
+  # error, timeout, or upstream SERVFAIL the resolver rotates to the next entry.
+  # Each entry is an object: protocol udp|doh.
+  #   udp  -> address: "host:port"
+  #   doh  -> url: "https://..." (default path /dns-query applied if omitted);
+  #           optionally ip: [pin host IPs to skip DNS resolution] OR
+  #           bootstrap: [host:port UDP resolvers to resolve the URL host]
+  #           (ip and bootstrap are mutually exclusive).
+  - protocol: udp
+    address: "1.1.1.1:53"
+  - protocol: udp
+    address: "8.8.8.8:53"
+  # DoH (DNS-over-HTTPS). Default path /dns-query is applied if the URL omits it.
+  # - protocol: doh
+  #   url: "https://dns.google/dns-query"
+  #   # Pin the host IP to skip DNS resolution entirely:
+  #   # ip: ["8.8.8.8"]
+  #   # Or resolve the host via explicit UDP resolvers (bootstrap):
+  #   # bootstrap: ["8.8.8.8:53"]
+
+# upstreamTimeout: 2s     # per-query timeout for the default profile's upstreams
+                          # (default 2s = dnscore.DefaultTimeout when omitted/0)
+
+# Named profiles, each served at /<name>/dns-query. The default profile IS the
+# top-level static/upstream/upstreamTimeout/debug above (served at /dns-query);
+# do NOT add a "default" entry here. Each named profile needs its own non-empty
+# upstream. Profile names must match [a-z0-9]([a-z0-9-]{0,61}[a-z0-9])? (a single
+# char like "a" is allowed) and must not contain the substring "dns-query".
+# profiles:
+#   work:                 # served at /work/dns-query
+#     upstream:
+#       - protocol: udp
+#         address: "9.9.9.9:53"
+#     # upstreamTimeout: 2s
+#     # static:
+#     #   "corp.local.":
+#     #     - 10.0.0.5
+#   cloudflare:           # served at /cloudflare/dns-query
+#     upstream:
+#       - protocol: doh
+#         url: "https://1.1.1.1/dns-query"
